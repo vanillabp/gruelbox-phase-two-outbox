@@ -12,7 +12,7 @@
 
   <groupId>io.vanillabp</groupId>
   <artifactId>gruelbox-phase-two-outbox-parent</artifactId>
-  <version>1.0.0-SNAPSHOT</version>
+  <version>1.0.1-SNAPSHOT</version>
   <packaging>pom</packaging>
   <name>VanillaBP phase-two outbox on gruelbox</name>
   <description>An implementation of VanillaBP's PhaseTwoOutbox which stores the phase-two calls of a Spring Boot application in the gruelbox transaction outbox instead of the table VanillaBP writes itself.</description>
@@ -64,7 +64,7 @@
          the report -->
     <coverage.rule>90</coverage.rule>
     <lombok.version>1.18.48</lombok.version>
-    <adapter-platform.version>2.0.0-SNAPSHOT</adapter-platform.version>
+    <adapter-platform.version>2.0.0</adapter-platform.version>
     <!-- the version the store is compiled and tested against, see the compatibility
          table in README.md -->
     <transaction-outbox.version>7.1.785</transaction-outbox.version>
