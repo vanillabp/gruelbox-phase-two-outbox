@@ -267,3 +267,28 @@ asks.
 `AYoungerCallReplacesTheWaitingOneOnGruelboxTest#theStoreSaysThatItReplaces` holds it.
 
 Cited in: the javadoc of `GruelboxPhaseTwoOutbox#canReplaceWhatIsStillWaiting`.
+
+### 10. A version which the Spring Boot BOM manages gets no pin here
+
+The Spring Boot BOM (bill of materials) holds the versions of the libraries Spring Boot brings. It
+answers a question nobody here should have to ask: does this version of a library fit the Spring
+Boot version in use? Spring Boot has already answered it. This repository is a Spring Boot library
+and has no Quarkus half.
+
+**What Spring Boot manages gets no version of ours.** A library which the Spring Boot BOM manages,
+or which a Spring Boot starter brings along, gets no version property and no pin in this repository.
+Renovate raises the BOM, and the library moves with it.
+
+**A pin of our own is an exception, and its comment says why and when it goes.** There are three
+reasons for such a pin. The BOM does not manage the library. A security fix is needed before the BOM
+has it. Or the BOM brings a broken version. The comment stands right at the pin. It gives the reason
+and says what has to happen before the pin can go, for example "until Spring Boot manages Nimbus".
+Whoever takes a Spring Boot update reads these comments, and removes in that same update every pin
+whose condition is now met.
+
+**A pin without such a comment is not one of the platform's.** It names a library which neither
+BOM brings. It is still checked at every framework update, because a BOM may have taken the
+library on since.
+
+POMs written before this entry may still pin what the BOM manages. They are cleaned up in a change
+of their own. A new pin follows this entry from now on.
