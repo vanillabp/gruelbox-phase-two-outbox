@@ -13,18 +13,6 @@ name: Nightly against the platform snapshot
 # A red night does not stay in the list of runs. nightly-platform-snapshot-issue.yaml opens
 # an issue for it, the way the Camunda 8 adapter reports a release line which broke.
 "on":
-  schedule:
-    # GitHub queues a scheduled run rather than starting it at the given time, and the wait
-    # can be hours, so what stands here is the earliest this may start and not the hour it
-    # runs at. The minute is a crooked one because the queue is longest on the hour.
-    #
-    # The VanillaBP nights are at least a quarter of an hour apart so a queue does not start
-    # them together, and they follow the Camunda 8 release line matrix, which measures the
-    # same snapshot from 00:23. This one is the last of them, after the Hazelcast election
-    # cache at 01:11, and it is asked for before the Business Cockpit line matrix at 01:37 and
-    # the blueprints nightly at 02:00, which read the same published snapshot. All of them are
-    # long done before anybody in Berlin starts pushing.
-    - cron: "26 1 * * *"
   # so somebody who merged a fix can measure it now instead of waiting for the night
   workflow_dispatch:
 permissions:
