@@ -5,7 +5,7 @@
   <parent>
     <groupId>io.vanillabp</groupId>
     <artifactId>gruelbox-phase-two-outbox-parent</artifactId>
-    <version>1.0.1</version>
+    <version>1.0.2-SNAPSHOT</version>
   </parent>
 
   <artifactId>gruelbox-phase-two-outbox</artifactId>

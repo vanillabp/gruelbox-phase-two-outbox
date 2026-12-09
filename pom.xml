@@ -12,7 +12,7 @@
 
   <groupId>io.vanillabp</groupId>
   <artifactId>gruelbox-phase-two-outbox-parent</artifactId>
-  <version>1.0.1</version>
+  <version>1.0.2-SNAPSHOT</version>
   <packaging>pom</packaging>
   <name>VanillaBP phase-two outbox on gruelbox</name>
   <description>An implementation of VanillaBP's PhaseTwoOutbox which stores the phase-two calls of a Spring Boot application in the gruelbox transaction outbox instead of the table VanillaBP writes itself.</description>
