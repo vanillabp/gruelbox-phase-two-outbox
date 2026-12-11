@@ -75,8 +75,10 @@ out. Otherwise the documentation shows a constructor without parameters which do
 
 Neither tool sees two javadoc blocks in a row. Javadoc keeps the last block before an element and
 drops the earlier ones without a word. So a comment somebody wrote and kept up to date shows up
-nowhere. `bin/check-orphaned-javadoc.sh` finds this case. A block it reports describes something,
-usually the element next to it. Move it back there instead of deleting it.
+nowhere.
+[`check-orphaned-javadoc.sh`](https://github.com/vanillabp/maven-release-parent#shared-build-files)
+finds this case. A block it reports describes something, usually the element next to it. Move it
+back there instead of deleting it.
 
 Nothing here needs Docker or a network. The database is H2 in memory, one per test class. Two
 classes which share one database see each other's entries, and then a test which reads the table
@@ -156,12 +158,17 @@ taken your decision number while you were writing. Once a pull request is merged
 in a Java file can no longer be corrected on GitHub:
 
 ```bash
-bin/check-decision-numbers.sh
+script=$(curl -fsSL https://raw.githubusercontent.com/vanillabp/maven-release-parent/main/.github/scripts/check-decision-numbers.sh) && bash -c "$script"
 ```
 
-After you corrected a number, run `bin/check-decision-citations.sh`. It says whether every citation
-of a decision still points at an entry of `DECISIONS.md`. The *Checks* workflow runs it on every pull
-request.
+All VanillaBP repositories share this script. It lives in
+[maven-release-parent](https://github.com/vanillabp/maven-release-parent#shared-build-files). The
+other check scripts run with the same command and their own name.
+
+After you corrected a number, run
+[`check-decision-citations.sh`](https://github.com/vanillabp/maven-release-parent#shared-build-files).
+It says whether every citation of a decision still points at an entry of `DECISIONS.md`. The
+*Checks* workflow runs it on every pull request.
 
 The *Build and publish snapshots* workflow builds and tests every pull request. It publishes nothing
 from a branch. A red check tells you something about your change. Read the log and fix what it says.
