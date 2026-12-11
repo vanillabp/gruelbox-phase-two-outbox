@@ -22,11 +22,14 @@ name: Release 🚀
 permissions:
   contents: write
   pull-requests: write
+  # what the first step of the release asks GitHub for
+  actions: read
+  checks: read
+  statuses: read
 env:
-  # release-versions.sh of maven-release-parent at a fixed commit, so a later change of the
-  # script cannot break the release of an older branch. A new version of the script comes
-  # with a pull request which moves this commit.
-  RELEASE_VERSIONS_SH: "https://raw.githubusercontent.com/vanillabp/maven-release-parent/e6c840c50e2ed95412710828df00fa194924edf6/.github/scripts/release-versions.sh"
+  # release-versions.sh from main of maven-release-parent, so a fix of the script reaches every
+  # repository at once.
+  RELEASE_VERSIONS_SH: "https://raw.githubusercontent.com/vanillabp/maven-release-parent/main/.github/scripts/release-versions.sh"
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -35,6 +38,14 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      # A release runs no tests, so one of the workflows named below must have run all of them
+      # on this commit before. The commit can be on any branch, a hotfix branch for example.
+      - name: Refuse a commit which has not passed all tests
+        env:
+          GH_TOKEN: "${{ github.token }}"
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/release-versions.sh" "$RELEASE_VERSIONS_SH"
+          bash "$RUNNER_TEMP/release-versions.sh" commit-is-green nightly-platform-snapshot.yaml publish-snapshots.yaml
       # Maven 3.10 writes 'maven-metadata-local.xml' and '_remote.repositories' into the
       # staging directory of central-publishing-maven-plugin, and the Central Portal refuses
       # the bundle: "Bundle has content that does NOT have a .pom file". The runner image
@@ -77,9 +88,12 @@ jobs:
           server-password-env-var: MAVEN_PASSWORD
           gpg-passphrase-env-var: GPG_PASSPHRASE
           gpg-private-key: "${{ secrets.MAVEN_GPG_PRIVATE_KEY }}"
+      # The commit this release was started on, which is the one the first step asked about
       - name: Create release branch
+        env:
+          VERSION: "${{ inputs.release_version }}"
         run: |
-          git checkout -b release/${{ github.event.inputs.release_version }} origin/main
+          git checkout -b "release/$VERSION" "$GITHUB_SHA"
       - name: Set Maven release version
         run: |
           mvn --batch-mode --update-snapshots versions:set -DprocessAllModules=true -DnewVersion=${{ github.event.inputs.release_version }}
@@ -90,9 +104,7 @@ jobs:
       - name: Refuse a version which Maven Central has already
         env:
           VERSION: "${{ inputs.release_version }}"
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/release-versions.sh" "$RELEASE_VERSIONS_SH"
-          bash "$RUNNER_TEMP/release-versions.sh" unpublished "$VERSION"
+        run: bash "$RUNNER_TEMP/release-versions.sh" unpublished "$VERSION"
       # A release train builds the bundle of each release and keeps it as an Actions artifact.
       # release-train.yaml in maven-release-parent uploads the bundles of all repositories of
       # a train as one deployment, because Sonatype allows only a few deployments a month.
@@ -126,7 +138,7 @@ jobs:
         run: bash "$RUNNER_TEMP/release-versions.sh" no-snapshots
       - name: Build & deploy to Maven Central
         run: |
-          mvn --batch-mode -Dgpg.passphrase=$GPG_PASSPHRASE \
+          mvn --batch-mode -DskipTests -DskipITs -Dgpg.passphrase=$GPG_PASSPHRASE \
           $TRAIN_ARGS clean deploy -P release,central-portal
         env:
           # builds the bundle and does not upload it. '-DskipUpload' is for a POM which
@@ -153,17 +165,6 @@ jobs:
           retention-days: 30
           if-no-files-found: error
           overwrite: true
-      - name: Upload the test reports of a failed release
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-reports
-          path: |
-            **/target/surefire-reports/**
-            **/target/failsafe-reports/**
-            **/target/*application*.log
-          retention-days: 7
-          if-no-files-found: ignore
       - name: Commit release version
         run: |
           git config user.name "github-actions"
@@ -218,17 +219,17 @@ jobs:
           fi
         env:
           VERSION: "${{ github.event.inputs.release_version }}"
-      - name: Create PR to merge release branch into main
+      - name: Create PR to merge release branch
         run: |
-          gh auth login --with-token <<< "${{ secrets.GITHUB_TOKEN }}"
-          if [ -n "$(gh pr list --head "release/$VERSION" --state open --json number --jq '.[].number')" ]; then
+          if [ -n "$(gh pr list --head "release/$VERSION" --base "$GITHUB_REF_NAME" --state open --json number --jq '.[].number')" ]; then
             echo "::warning::The pull request of release/$VERSION is open already. This release reuses it."
             exit 0
           fi
           gh pr create \
-            --title "Merge release/${{ github.event.inputs.release_version }} into main" \
+            --title "Merge release/$VERSION into $GITHUB_REF_NAME" \
             --body "Automated PR to merge release branch." \
-            --base main \
-            --head release/${{ github.event.inputs.release_version }}
+            --base "$GITHUB_REF_NAME" \
+            --head "release/$VERSION"
         env:
+          GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
           VERSION: "${{ github.event.inputs.release_version }}"
