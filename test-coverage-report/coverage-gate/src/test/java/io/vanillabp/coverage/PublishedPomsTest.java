@@ -34,8 +34,9 @@ import io.vanillabp.integration.test.utils.SuppressOutputExtension;
  * two years. This test is the caller. It names the file this repository publishes and the
  * tools of this build.
  * <p>
- * This repository publishes its POMs as they are. So an application reads the same file a
- * reviewer reads, and the checks read it too.
+ * This repository publishes the POM which the flatten plugin writes, so the checks read that
+ * file. It is what an application resolves. A module which has not written the file in this
+ * run is read from its source POM.
  * <p>
  * It is a gate in the module which already gates this repository as a whole. That module is
  * the last of the reactor, so it reads what every other module has published by then.
@@ -61,7 +62,7 @@ public class PublishedPomsTest {
   public void noPomHandsAnApplicationAToolOfTheBuild() {
 
     PublishedPoms
-        .ofTheRepositoryUnderTest(PublishedPoms.THE_SOURCE_POM)
+        .ofTheRepositoryUnderTest(PublishedPoms.THE_FLATTENED_POM)
         .handAnApplicationNoToolOfTheBuild(TOOLS_OF_THIS_BUILD);
 
   }
@@ -71,7 +72,7 @@ public class PublishedPomsTest {
   public void noPomHandsAnApplicationAPropertyInsteadOfAValue() {
 
     PublishedPoms
-        .ofTheRepositoryUnderTest(PublishedPoms.THE_SOURCE_POM)
+        .ofTheRepositoryUnderTest(PublishedPoms.THE_FLATTENED_POM)
         .handAnApplicationNoPropertyInsteadOfAValue();
 
   }
