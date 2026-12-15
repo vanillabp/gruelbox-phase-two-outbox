@@ -69,13 +69,18 @@
          no harm: the plugin compares the value with the artifactId of the module it runs
          in, and a module is never its own parent. -->
     <central.publishing.excluded>gruelbox-phase-two-outbox-parent</central.publishing.excluded>
+    <!-- The Spring Boot BOM manages Lombok too, and this value must stay the same as the one
+         it manages. The annotation processor path of the compiler needs a version of its own,
+         and the jar on the compile path has to be the same one. Check it at every Spring Boot
+         update. It can go once the compiler takes the version of the processor path from the
+         dependencyManagement (annotationProcessorPathsUseDepMgmt). -->
     <lombok.version>1.18.48</lombok.version>
     <adapter-platform.version>2.0.2-SNAPSHOT</adapter-platform.version>
     <!-- the version the store is compiled and tested against, see the compatibility
-         table in README.md -->
+         table in README.md. No BOM manages gruelbox, so the version stays here as long as
+         the store uses it, and it moves only together with that table. -->
     <transaction-outbox.version>7.1.785</transaction-outbox.version>
     <spring-boot.version>4.1.3</spring-boot.version>
-    <mockito.version>5.25.0</mockito.version>
   </properties>
 
   <dependencyManagement>
@@ -136,13 +141,6 @@
         <groupId>io.vanillabp</groupId>
         <artifactId>gruelbox-phase-two-outbox</artifactId>
         <version>${project.version}</version>
-      </dependency>
-
-      <dependency>
-        <groupId>org.mockito</groupId>
-        <artifactId>mockito-core</artifactId>
-        <version>${mockito.version}</version>
-        <scope>test</scope>
       </dependency>
 
       <!-- 'provided' here and again at every declaration below: Lombok translates the
