@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" child.project.url.inherit.append.path="false" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
   <!-- brings the plugins and the two profiles a release to Maven Central needs
@@ -16,7 +16,15 @@
   <packaging>pom</packaging>
   <name>VanillaBP phase-two outbox on gruelbox</name>
   <description>An implementation of VanillaBP's PhaseTwoOutbox which stores the phase-two calls of a Spring Boot application in the gruelbox transaction outbox instead of the table VanillaBP writes itself.</description>
-  <url>https://www.vanillabp.io</url>
+  <!-- Every artifact of this repository points at the repository itself. A child inherits
+       this address and the three <scm> ones with its own artifactId appended, unless it is
+       told not to, so the module 'spring-boot' named an address with its artifactId on the
+       end, and there is no page there. Since the flatten mode is 'oss', every published POM
+       carries its own copy of these addresses. The four 'inherit.append.path' attributes
+       turn the appending off: one on <project> above for this address, three on <scm>
+       below. So every artifact names the same addresses as this POM. PublishedPomsTest
+       reads them back. -->
+  <url>https://github.com/vanillabp/gruelbox-phase-two-outbox</url>
 
   <licenses>
     <license>
@@ -39,7 +47,7 @@
     <module>test-coverage-report</module>
   </modules>
 
-  <scm>
+  <scm child.scm.connection.inherit.append.path="false" child.scm.developerConnection.inherit.append.path="false" child.scm.url.inherit.append.path="false">
     <connection>scm:git:https://github.com/vanillabp/gruelbox-phase-two-outbox.git</connection>
     <developerConnection>scm:git:https://github.com/vanillabp/gruelbox-phase-two-outbox.git</developerConnection>
     <url>https://github.com/vanillabp/gruelbox-phase-two-outbox/tree/main</url>
