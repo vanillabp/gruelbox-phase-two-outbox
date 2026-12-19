@@ -88,6 +88,8 @@ jobs:
           server-password-env-var: MAVEN_PASSWORD
           gpg-passphrase-env-var: GPG_PASSPHRASE
           gpg-private-key: "${{ secrets.MAVEN_GPG_PRIVATE_KEY }}"
+      # Maven 3.9 and not the Maven of the runner image, see the action
+      - uses: vanillabp/maven-release-parent/.github/actions/use-maven@main
       # The commit this release was started on, which is the one the first step asked about
       - name: Create release branch
         env:
