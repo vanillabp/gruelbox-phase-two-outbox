@@ -53,6 +53,8 @@ jobs:
           java-version: 25.0.5+100000002.0.LTS
           distribution: temurin
           cache: maven
+      # Maven 3.9 and not the Maven of the runner image, see the action
+      - uses: vanillabp/maven-release-parent/.github/actions/use-maven@main
       # The cache above can hold a platform jar from a day this build never asks for again.
       # The step which names the snapshot reads what is newer than this marker, so it names
       # what Maven fetched tonight and not what the runner happened to keep.
