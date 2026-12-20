@@ -22,6 +22,12 @@ public class RecordingPhaseTwoListener implements DummyPhaseTwoListener {
    */
   private volatile boolean failPermanently = false;
 
+  /**
+   * Whether the failures this listener throws are the kind which the dummy adapter reports as a
+   * busy BPMS.
+   */
+  private volatile boolean failWithABusyBpms = false;
+
   @Override
   public void startedWorkflowPhaseTwo(
       final Object workflowAggregateId) {
@@ -31,6 +37,9 @@ public class RecordingPhaseTwoListener implements DummyPhaseTwoListener {
       if (failPermanently) {
         throw new io.vanillabp.bpmsdouble.DummyPermanentFailure(
             "phase two failed permanently for testing purposes");
+      }
+      if (failWithABusyBpms) {
+        throw new io.vanillabp.bpmsdouble.DummyBusy("the BPMS is busy for testing purposes");
       }
       throw new RuntimeException("phase two failed for testing purposes");
     }
@@ -237,6 +246,21 @@ public class RecordingPhaseTwoListener implements DummyPhaseTwoListener {
 
   }
 
+  /**
+   * Makes the next dispatches fail with a failure which the adapter reports as BUSY: the BPMS
+   * refused the operation because it is overloaded. The outbox plans such a dispatch again
+   * without counting an attempt.
+   *
+   * @param numberOfFailures How many dispatches fail
+   */
+  public void failNextDispatchesWithABusyBpms(
+      final int numberOfFailures) {
+
+    failWithABusyBpms = true;
+    failNextDispatches(numberOfFailures);
+
+  }
+
   public void failNextDispatches(
       final int numberOfFailures) {
 
@@ -261,6 +285,7 @@ public class RecordingPhaseTwoListener implements DummyPhaseTwoListener {
     startedByMessage.clear();
     failuresRemaining.set(0);
     failPermanently = false;
+    failWithABusyBpms = false;
 
   }
 
