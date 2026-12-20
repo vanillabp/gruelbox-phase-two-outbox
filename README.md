@@ -207,6 +207,64 @@ So look at `uniqueRequestId` before you open a blocked entry:
   dispatched already. Opening the blocked entry sends the operation a second time, so deleting it is
   usually the better answer.
 
+## Asking the database when work is owed
+
+An idle application can be scaled to zero pods. While no pod runs, nothing in the application can say
+when it has work again. The database can. A tool outside the application, for example a KEDA SQL
+trigger, reads the next due entry of `TXNO_OUTBOX`. The platform describes the same for the stores
+VanillaBP writes itself, on the wiki page
+[Scaling to zero](https://github.com/vanillabp/adapter-platform-integration/wiki/Scaling-to-zero).
+These are the queries for this store.
+
+**`nextAttemptTime` holds the time of day of the application's JVM, without a zone. So the session of
+your scaler has to run in the zone of the application. In any other zone, the count is wrong by the
+difference between the two zones, and nothing tells you.**
+
+```sql
+-- the earliest due moment, a time of day in the zone of the application
+SELECT MIN(nextAttemptTime) FROM TXNO_OUTBOX
+ WHERE blocked = FALSE AND processed = FALSE;
+
+-- what is due now. The session runs in the zone of the application
+SELECT COUNT(*) FROM TXNO_OUTBOX
+ WHERE blocked = FALSE AND processed = FALSE
+   AND nextAttemptTime <= LOCALTIMESTAMP;
+```
+
+A KEDA SQL trigger accepts only a number, so the count is the form a scaler uses. `LOCALTIMESTAMP` is
+the time of day in the zone of the database session. Set that zone where the scaler opens its
+connection, for example with `SET TIME ZONE 'Europe/Vienna'` in PostgreSQL or H2. A database without
+a boolean type, such as SQL Server, takes `0` instead of `FALSE`.
+
+Why the zone matters: gruelbox writes the column with `Timestamp.from`, so the driver stores the time
+of day in the zone of the JVM (see decision 8 in [`DECISIONS.md`](./DECISIONS.md)). The stores VanillaBP
+writes itself store UTC instead. While the application and the database session both run in UTC, the
+count is right, and that is why the mistake hides. Run the scaler in another zone, and the count is
+wrong by hours. Ahead of the application, it counts entries which are not due yet, so pods start too
+early. Behind it, it misses entries which are due, so work waits.
+
+The two flags are all this store waits for:
+
+- A blocked entry waits for a person, not for a clock. gruelbox' attempt budget, a failure which
+  repeating cannot fix, and a wait for a BPMS which took too long all set `blocked`.
+- A BPMS which does not report the workflow yet, and a BPMS which is busy, move `nextAttemptTime` and
+  take back the attempt gruelbox counted. The row stays open, so the query reads the moment the entry
+  is due again.
+- An entry which waits until VanillaBP started dispatching is due from the moment it was written. So
+  it counts, and that is right: a pod has to start for it.
+- A flush pushes an entry back by `vanillabp.outbox.attempt-frequency` before it dispatches it. So work
+  which a running pod is doing right now does not count.
+- A dispatched entry (`processed`) is left out. Its `nextAttemptTime` is the moment its retention runs
+  out, and housekeeping is no reason to start a pod.
+
+`TheScalerQueryOfTheGruelboxStoreTest` runs both queries word for word on H2, against the table
+gruelbox creates. It compares the earliest due moment with the moment the store itself waits for
+(`GruelboxPhaseTwoOutbox#earliestDueAt`), after the application has stopped. It checks the count at its
+edges: an entry due a second ago counts, one due in an hour does not, a blocked one never, a dispatched
+one never. It asks H2 whether gruelbox' index `IX_TXNO_OUTBOX_1` answers both queries. And it shows the
+count in four session zones, where only the zone of the application counts right. If you change what
+this store waits for, change these queries in the same pull request.
+
 ## What this store does not do
 
 The stores VanillaBP writes itself own their table, their dispatch and their retry rules. This one is

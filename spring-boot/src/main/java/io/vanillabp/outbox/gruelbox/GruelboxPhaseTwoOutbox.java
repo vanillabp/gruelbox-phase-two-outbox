@@ -283,6 +283,10 @@ public class GruelboxPhaseTwoOutbox implements PhaseTwoOutbox {
    * <p>
    * A BLOCKED entry is left out of both, and that is the point of the condition. It waits for a
    * person, not for a clock. So a store which holds nothing else has no reason to wake up.
+   * <p>
+   * A scaler outside the application asks the first of the two questions while no node runs. The
+   * README gives it the query, and <code>TheScalerQueryOfTheGruelboxStoreTest</code> compares that
+   * query with this method. So a change to what this method waits for changes that query as well.
    *
    * @return The moment of the earliest entry, or <code>null</code> if nothing is due. Then the
    *         poller waits for the configured cap
