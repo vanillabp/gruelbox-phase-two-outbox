@@ -265,6 +265,31 @@ one never. It asks H2 whether gruelbox' index `IX_TXNO_OUTBOX_1` answers both qu
 count in four session zones, where only the zone of the application counts right. If you change what
 this store waits for, change these queries in the same pull request.
 
+## What this store promises, and the test which holds it
+
+The stores VanillaBP writes itself make eleven promises, and a test of the platform holds each of
+them. This store keeps nine of them in full, one in part, and one not at all. Where it keeps a promise, a test of this
+repository boots an application with this store and its own H2 database. Where it cannot, the
+section [below](#what-this-store-does-not-do) says why.
+
+| #  |                                                        Promise                                                        |                                      On this store                                       |
+|----|-----------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------|
+| 1  | The entry is written in the transaction of the caller. A dispatch which fails takes what its handler wrote with it.   | `OutboxDispatchOnGruelboxTest`                                                           |
+| 2  | The entry is dispatched after the commit, a failed dispatch is repeated, and a payload travels with its call.         | `OutboxDispatchOnGruelboxTest`, `ARejectedDispatchOnGruelboxIsPlannedAgainTest`          |
+| 3  | A key deduplicates only what still waits. The same key after the dispatch, or after a block, is a new operation.      | `OutboxDispatchOnGruelboxTest`, `APermanentFailureOnGruelboxIsBlockedAndFreesItsKeyTest` |
+| 4  | A START which was attempted before asks the adapter whether the workflow exists, and is not sent twice where it does. | `AnEntryLeftOverOnGruelboxTest`                                                          |
+| 5  | A store with nothing due sends no statement, and a blocked entry does not wake it.                                    | `GruelboxSleepsWhileNothingIsDueTest`                                                    |
+| 6  | The meters: waiting entries, dispatches and their wait, blocked entries, and the age of the oldest waiting entry.     | `TheMetersOfTheGruelboxStoreTest`. No age, see [below](#what-this-store-does-not-do)     |
+| 7  | Waiting for a BPMS which does not report the workflow yet, or which is busy, uses time and not attempts.              | `ABpmsWhichIsBehindOnGruelboxTest`, `WaitingForTheBpmsOnGruelboxEndsByTimeTest`          |
+| 8  | An entry left behind is dispatched by the next start, and nothing goes out before VanillaBP deployed its models.      | `AnEntryLeftOverOnGruelboxTest`, `GruelboxHoldsEntriesBackUntilDispatchingStartedTest`   |
+| 9  | A failure which repeating cannot fix is blocked after one attempt, and the ERROR names the workflow.                  | `APermanentFailureOnGruelboxIsBlockedAndFreesItsKeyTest`                                 |
+| 10 | The operations of one workflow reach the BPMS in the order they were planned.                                         | Not kept, see [below](#what-this-store-does-not-do)                                      |
+| 11 | A younger call which says so takes the place of the entry still waiting.                                              | `AYoungerCallReplacesTheWaitingOneOnGruelboxTest`                                        |
+
+The last test of number 8 does not boot a whole application. It builds gruelbox with the submitter of
+this store on H2, because the moment it needs, a commit before VanillaBP starts dispatching, cannot be
+reached from outside an application which is starting.
+
 ## What this store does not do
 
 The stores VanillaBP writes itself own their table, their dispatch and their retry rules. This one is

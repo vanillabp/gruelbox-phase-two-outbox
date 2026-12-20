@@ -51,6 +51,12 @@ public class SampleExtension {
   private volatile int failNextDispatches;
 
   /**
+   * How many of the next dispatches first write into the workflow aggregate and fail right
+   * after. What they wrote has to be rolled back with the attempt.
+   */
+  private volatile int writeAndFailNextDispatches;
+
+  /**
    * How many of the next dispatches fail the way an adapter fails an operation which
    * repeating cannot fix.
    */
@@ -132,6 +138,11 @@ public class SampleExtension {
                 failNextDispatchesPermanently--;
                 throw new PhaseTwoPermanentFailure(
                     "test failure: repeating cannot fix this", new IllegalStateException("the model is broken"));
+              }
+              if (writeAndFailNextDispatches > 0) {
+                writeAndFailNextDispatches--;
+                writeIntoTheAggregate(call.workflowAggregateId());
+                throw new RuntimeException("test dispatch failure behind the write of the handler");
               }
               if (failNextDispatches > 0) {
                 failNextDispatches--;
@@ -232,6 +243,7 @@ public class SampleExtension {
 
     dispatched.clear();
     failNextDispatches = 0;
+    writeAndFailNextDispatches = 0;
     failNextDispatchesPermanently = 0;
     rejectNextDispatches = 0;
     writeWhileDispatching = false;
@@ -302,6 +314,19 @@ public class SampleExtension {
       final int count) {
 
     failNextDispatches = count;
+
+  }
+
+  /**
+   * Makes the next dispatches write into the workflow aggregate and fail right after, the way a
+   * report fails behind the handler which noted it down.
+   *
+   * @param count The number of dispatches to write and fail that way
+   */
+  public void writeAndFailNextDispatches(
+      final int count) {
+
+    writeAndFailNextDispatches = count;
 
   }
 
