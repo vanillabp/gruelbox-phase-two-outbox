@@ -296,23 +296,24 @@ The stores VanillaBP writes itself make eleven promises, and a test of the platf
 them. The platform lists them, each with the tests which hold it, in
 [what an outbox store promises](https://github.com/vanillabp/adapter-platform-integration/blob/main/migration-adapter/README.md#what-an-outbox-store-promises-and-the-test-which-holds-it).
 This store keeps nine of them in full, one in part, and one not at all. The numbers below are the
-numbers of that list. Where this store keeps a promise, a test of this repository boots an
+numbers of that list, and the short name next to each says which promise it is, so the table still
+reads right if that list changes its order. Where this store keeps a promise, a test of this repository boots an
 application with this store and its own H2 database. Where it cannot, the section
 [below](#what-this-store-does-not-do) says why.
 
-| #  |                                      On this store                                       |
-|----|------------------------------------------------------------------------------------------|
-| 1  | `OutboxDispatchOnGruelboxTest`                                                           |
-| 2  | `OutboxDispatchOnGruelboxTest`, `ARejectedDispatchOnGruelboxIsPlannedAgainTest`          |
-| 3  | `OutboxDispatchOnGruelboxTest`, `APermanentFailureOnGruelboxIsBlockedAndFreesItsKeyTest` |
-| 4  | `AnEntryLeftOverOnGruelboxTest`                                                          |
-| 5  | `GruelboxSleepsWhileNothingIsDueTest`                                                    |
-| 6  | `TheMetersOfTheGruelboxStoreTest`. No age, see [below](#what-this-store-does-not-do)     |
-| 7  | `ABpmsWhichIsBehindOnGruelboxTest`, `WaitingForTheBpmsOnGruelboxEndsByTimeTest`          |
-| 8  | `AnEntryLeftOverOnGruelboxTest`, `GruelboxHoldsEntriesBackUntilDispatchingStartedTest`   |
-| 9  | `APermanentFailureOnGruelboxIsBlockedAndFreesItsKeyTest`                                 |
-| 10 | Not kept, see [below](#what-this-store-does-not-do)                                      |
-| 11 | `AYoungerCallReplacesTheWaitingOneOnGruelboxTest`                                        |
+| #  |                       Promise                       |                                      On this store                                       |
+|----|-----------------------------------------------------|------------------------------------------------------------------------------------------|
+| 1  | Written in the transaction of the caller            | `OutboxDispatchOnGruelboxTest`                                                           |
+| 2  | Dispatched after the commit, repeated when it fails | `OutboxDispatchOnGruelboxTest`, `ARejectedDispatchOnGruelboxIsPlannedAgainTest`          |
+| 3  | A key deduplicates only what still waits            | `OutboxDispatchOnGruelboxTest`, `APermanentFailureOnGruelboxIsBlockedAndFreesItsKeyTest` |
+| 4  | A start tried before is not sent twice              | `AnEntryLeftOverOnGruelboxTest`                                                          |
+| 5  | No statement while nothing is due                   | `GruelboxSleepsWhileNothingIsDueTest`                                                    |
+| 6  | The store publishes its meters                      | `TheMetersOfTheGruelboxStoreTest`. No age, see [below](#what-this-store-does-not-do)     |
+| 7  | Waiting for a BPMS uses time, not attempts          | `ABpmsWhichIsBehindOnGruelboxTest`, `WaitingForTheBpmsOnGruelboxEndsByTimeTest`          |
+| 8  | An entry left behind goes out after the next start  | `AnEntryLeftOverOnGruelboxTest`, `GruelboxHoldsEntriesBackUntilDispatchingStartedTest`   |
+| 9  | A failure repeating cannot fix is blocked at once   | `APermanentFailureOnGruelboxIsBlockedAndFreesItsKeyTest`                                 |
+| 10 | The operations of one workflow keep their order     | Not kept, see [below](#what-this-store-does-not-do)                                      |
+| 11 | A younger call replaces the waiting entry           | `AYoungerCallReplacesTheWaitingOneOnGruelboxTest`                                        |
 
 The last test of number 8 does not boot a whole application. It builds gruelbox with the submitter of
 this store on H2, because the moment it needs, a commit before VanillaBP starts dispatching, cannot be
