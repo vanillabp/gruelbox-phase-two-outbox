@@ -14,6 +14,31 @@ because there is not enough to say for a wiki. What a phase-two outbox is for is
 The platform explains it on the wiki page
 [Spring Boot integration](https://github.com/vanillabp/adapter-platform-integration/wiki/Spring-Boot-integration#what-the-outbox-guarantees).
 
+1. [Documentation and supported platform](#documentation-and-supported-platform)<br>
+   Spring Boot with JPA only, and the coverage of the tests.
+2. [Who wants this](#who-wants-this)<br>
+   Applications which ran gruelbox before, and almost nobody else.
+3. [Coordinates](#coordinates)<br>
+   The artifact, the versions which work together, and the way from VanillaBP 1.
+4. [Switching it off again](#switching-it-off-again)<br>
+   The key which hands the entries back to the store VanillaBP writes itself.
+5. [Waiting for a BPMS which is behind](#waiting-for-a-bpms-which-is-behind)<br>
+   How a "not yet" of the BPMS uses time and not attempts.
+6. [A blocked entry and the way back](#a-blocked-entry-and-the-way-back)<br>
+   How to find, open again or delete a blocked entry in `TXNO_OUTBOX`.
+7. [Asking the database when work is owed](#asking-the-database-when-work-is-owed)<br>
+   The queries a scaler runs, and why its zone matters.
+8. [What this store promises, and the test which holds it](#what-this-store-promises-and-the-test-which-holds-it)<br>
+   Which promises of an outbox store this one keeps, and its tests.
+9. [What this store does not do](#what-this-store-does-not-do)<br>
+   The four things a thin layer over gruelbox cannot do.
+10. [The tables](#the-tables)<br>
+    Which tables the store uses, and how to create them yourself.
+11. [Bringing your own gruelbox](#bringing-your-own-gruelbox)<br>
+    How to replace a bean, and the two parts which must stay.
+12. [Contributing](#contributing)<br>
+    Where the rules and the decisions are written down.
+
 ## Documentation and supported platform
 
 [![Coverage](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fvanillabp.github.io%2Fgruelbox-phase-two-outbox%2Fspring-boot-report%2Findex.html&search=Total.*%3F.([0-9]%2B)[^0-9]*%3F%25&replace=%241%25&flags=m&label=Coverage&color=green&cacheSeconds=60)](https://vanillabp.github.io/gruelbox-phase-two-outbox/spring-boot-report)
