@@ -14,6 +14,31 @@ because there is not enough to say for a wiki. What a phase-two outbox is for is
 The platform explains it on the wiki page
 [Spring Boot integration](https://github.com/vanillabp/adapter-platform-integration/wiki/Spring-Boot-integration#what-the-outbox-guarantees).
 
+1. [Documentation and supported platform](#documentation-and-supported-platform)<br>
+   Spring Boot with JPA only, and the coverage of the tests.
+2. [Who wants this](#who-wants-this)<br>
+   Applications which ran gruelbox before, and almost nobody else.
+3. [Coordinates](#coordinates)<br>
+   The artifact, the versions which work together, and the way from VanillaBP 1.
+4. [Switching it off again](#switching-it-off-again)<br>
+   The key which hands the entries back to the store VanillaBP writes itself.
+5. [Waiting for a BPMS which is behind](#waiting-for-a-bpms-which-is-behind)<br>
+   How a "not yet" of the BPMS uses time and not attempts.
+6. [A blocked entry and the way back](#a-blocked-entry-and-the-way-back)<br>
+   How to find, open again or delete a blocked entry in `TXNO_OUTBOX`.
+7. [Asking the database when work is owed](#asking-the-database-when-work-is-owed)<br>
+   The queries a scaler runs, and why its zone matters.
+8. [What this store promises, and the test which holds it](#what-this-store-promises-and-the-test-which-holds-it)<br>
+   Which promises of an outbox store this one keeps, and its tests.
+9. [What this store does not do](#what-this-store-does-not-do)<br>
+   The four things a thin layer over gruelbox cannot do.
+10. [The tables](#the-tables)<br>
+    Which tables the store uses, and how to create them yourself.
+11. [Bringing your own gruelbox](#bringing-your-own-gruelbox)<br>
+    How to replace a bean, and the two parts which must stay.
+12. [Contributing](#contributing)<br>
+    Where the rules and the decisions are written down.
+
 ## Documentation and supported platform
 
 [![Coverage](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fvanillabp.github.io%2Fgruelbox-phase-two-outbox%2Fspring-boot-report%2Findex.html&search=Total.*%3F.([0-9]%2B)[^0-9]*%3F%25&replace=%241%25&flags=m&label=Coverage&color=green&cacheSeconds=60)](https://vanillabp.github.io/gruelbox-phase-two-outbox/spring-boot-report)
@@ -268,23 +293,27 @@ this store waits for, change these queries in the same pull request.
 ## What this store promises, and the test which holds it
 
 The stores VanillaBP writes itself make eleven promises, and a test of the platform holds each of
-them. This store keeps nine of them in full, one in part, and one not at all. Where it keeps a promise, a test of this
-repository boots an application with this store and its own H2 database. Where it cannot, the
-section [below](#what-this-store-does-not-do) says why.
+them. The platform lists them, each with the tests which hold it, in
+[what an outbox store promises](https://github.com/vanillabp/adapter-platform-integration/blob/main/migration-adapter/README.md#what-an-outbox-store-promises-and-the-test-which-holds-it).
+This store keeps nine of them in full, one in part, and one not at all. The numbers below are the
+numbers of that list, and the short name next to each says which promise it is, so the table still
+reads right if that list changes its order. Where this store keeps a promise, a test of this repository boots an
+application with this store and its own H2 database. Where it cannot, the section
+[below](#what-this-store-does-not-do) says why.
 
-| #  |                                                        Promise                                                        |                                      On this store                                       |
-|----|-----------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------|
-| 1  | The entry is written in the transaction of the caller. A dispatch which fails takes what its handler wrote with it.   | `OutboxDispatchOnGruelboxTest`                                                           |
-| 2  | The entry is dispatched after the commit, a failed dispatch is repeated, and a payload travels with its call.         | `OutboxDispatchOnGruelboxTest`, `ARejectedDispatchOnGruelboxIsPlannedAgainTest`          |
-| 3  | A key deduplicates only what still waits. The same key after the dispatch, or after a block, is a new operation.      | `OutboxDispatchOnGruelboxTest`, `APermanentFailureOnGruelboxIsBlockedAndFreesItsKeyTest` |
-| 4  | A START which was attempted before asks the adapter whether the workflow exists, and is not sent twice where it does. | `AnEntryLeftOverOnGruelboxTest`                                                          |
-| 5  | A store with nothing due sends no statement, and a blocked entry does not wake it.                                    | `GruelboxSleepsWhileNothingIsDueTest`                                                    |
-| 6  | The meters: waiting entries, dispatches and their wait, blocked entries, and the age of the oldest waiting entry.     | `TheMetersOfTheGruelboxStoreTest`. No age, see [below](#what-this-store-does-not-do)     |
-| 7  | Waiting for a BPMS which does not report the workflow yet, or which is busy, uses time and not attempts.              | `ABpmsWhichIsBehindOnGruelboxTest`, `WaitingForTheBpmsOnGruelboxEndsByTimeTest`          |
-| 8  | An entry left behind is dispatched by the next start, and nothing goes out before VanillaBP deployed its models.      | `AnEntryLeftOverOnGruelboxTest`, `GruelboxHoldsEntriesBackUntilDispatchingStartedTest`   |
-| 9  | A failure which repeating cannot fix is blocked after one attempt, and the ERROR names the workflow.                  | `APermanentFailureOnGruelboxIsBlockedAndFreesItsKeyTest`                                 |
-| 10 | The operations of one workflow reach the BPMS in the order they were planned.                                         | Not kept, see [below](#what-this-store-does-not-do)                                      |
-| 11 | A younger call which says so takes the place of the entry still waiting.                                              | `AYoungerCallReplacesTheWaitingOneOnGruelboxTest`                                        |
+| #  |                       Promise                       |                                      On this store                                       |
+|----|-----------------------------------------------------|------------------------------------------------------------------------------------------|
+| 1  | Written in the transaction of the caller            | `OutboxDispatchOnGruelboxTest`                                                           |
+| 2  | Dispatched after the commit, repeated when it fails | `OutboxDispatchOnGruelboxTest`, `ARejectedDispatchOnGruelboxIsPlannedAgainTest`          |
+| 3  | A key deduplicates only what still waits            | `OutboxDispatchOnGruelboxTest`, `APermanentFailureOnGruelboxIsBlockedAndFreesItsKeyTest` |
+| 4  | A start tried before is not sent twice              | `AnEntryLeftOverOnGruelboxTest`                                                          |
+| 5  | No statement while nothing is due                   | `GruelboxSleepsWhileNothingIsDueTest`                                                    |
+| 6  | The store publishes its meters                      | `TheMetersOfTheGruelboxStoreTest`. No age, see [below](#what-this-store-does-not-do)     |
+| 7  | Waiting for a BPMS uses time, not attempts          | `ABpmsWhichIsBehindOnGruelboxTest`, `WaitingForTheBpmsOnGruelboxEndsByTimeTest`          |
+| 8  | An entry left behind goes out after the next start  | `AnEntryLeftOverOnGruelboxTest`, `GruelboxHoldsEntriesBackUntilDispatchingStartedTest`   |
+| 9  | A failure repeating cannot fix is blocked at once   | `APermanentFailureOnGruelboxIsBlockedAndFreesItsKeyTest`                                 |
+| 10 | The operations of one workflow keep their order     | Not kept, see [below](#what-this-store-does-not-do)                                      |
+| 11 | A younger call replaces the waiting entry           | `AYoungerCallReplacesTheWaitingOneOnGruelboxTest`                                        |
 
 The last test of number 8 does not boot a whole application. It builds gruelbox with the submitter of
 this store on H2, because the moment it needs, a commit before VanillaBP starts dispatching, cannot be
