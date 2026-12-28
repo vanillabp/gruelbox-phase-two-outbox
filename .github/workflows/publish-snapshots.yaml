@@ -66,17 +66,31 @@ jobs:
       # A pull request builds with it too, so it tests with the Maven that main publishes
       # with. Remove this step once a plugin version stages a clean bundle under Maven 3.10.
       - name: Use Maven 3.9
-        run: |
-          curl -fsSL https://archive.apache.org/dist/maven/maven-3/3.9.16/binaries/apache-maven-3.9.16-bin.tar.gz \
-            | tar xz -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/apache-maven-3.9.16/bin" >> "$GITHUB_PATH"
+        uses: vanillabp/maven-release-parent/.github/actions/use-maven@main
       - uses: actions/setup-java@v6
         with:
           java-version: 25.0.5+100000002.0.LTS
           distribution: temurin
-          cache: maven
-      # Maven 3.9 and not the Maven of the runner image, see the action
-      - uses: vanillabp/maven-release-parent/.github/actions/use-maven@main
+      # The Maven repository of the newest run on main. 'cache: maven' of setup-java keys on
+      # the POMs alone, and GitHub never writes a key again once it exists. So whatever the
+      # first save lacked, every later run fetched from Maven Central again, and Central
+      # answered with 429. This key carries the run id, so the save at the end of the publish
+      # always writes a new entry, and the restore keys find the newest one, also after a
+      # change to a POM.
+      - id: maven-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ hashFiles('**/pom.xml') }}-${{ github.run_id }}
+          restore-keys: |
+            maven-${{ hashFiles('**/pom.xml') }}-
+            maven-
+      # the cache above can hold old snapshots of our own, so they go and Maven fetches the newest
+      - uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
+      # every file of the local repository newer than this mark was fetched by this job
+      - uses: vanillabp/maven-release-parent/.github/actions/count-fetched-artifacts@main
+        with:
+          step: mark
       # 'install' and not 'install verify': install already runs every phase verify
       # has, so naming both made Maven walk two lifecycles per module. The tests
       # skipped their second run, the compiler did not, and every javac warning was
@@ -119,6 +133,24 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: coverage
+      # Our own snapshots and the marks of failed downloads stay out, so the cache holds
+      # third-party artifacts and our releases.
+      - name: Keep our own snapshots out of the Maven cache
+        if: github.ref == 'refs/heads/main'
+        uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
+      # The key comes from the restore step: the build can write POMs under target, and
+      # hashFiles would then give a different key here.
+      - uses: actions/cache/save@v6
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.maven-cache.outputs.cache-primary-key }}
+      # also after a failed build: a 429 of Maven Central is the case to measure
+      - name: Count what Maven fetched past the cache
+        if: always()
+        uses: vanillabp/maven-release-parent/.github/actions/count-fetched-artifacts@main
+        with:
+          step: report
   deploy-coverage-report:
     if: "${{ github.event_name == 'push' && github.ref_name == github.event.repository.default_branch }}"
     environment:

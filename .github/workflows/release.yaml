@@ -52,10 +52,7 @@ jobs:
       # ships 3.10 now, so the release brings its own 3.9. Remove this step once a plugin
       # version stages a clean bundle under Maven 3.10.
       - name: Use Maven 3.9
-        run: |
-          curl -fsSL https://archive.apache.org/dist/maven/maven-3/3.9.16/binaries/apache-maven-3.9.16-bin.tar.gz \
-            | tar xz -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/apache-maven-3.9.16/bin" >> "$GITHUB_PATH"
+        uses: vanillabp/maven-release-parent/.github/actions/use-maven@main
       - name: Extract last released version
         run: |
           apiUrl="https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/latest"
@@ -82,14 +79,25 @@ jobs:
         with:
           distribution: temurin
           java-version: 25.0.5+100000002.0.LTS
-          cache: maven
           server-id: vanillabp-central
           server-username-env-var: MAVEN_USERNAME
           server-password-env-var: MAVEN_PASSWORD
           gpg-passphrase-env-var: GPG_PASSPHRASE
           gpg-private-key: "${{ secrets.MAVEN_GPG_PRIVATE_KEY }}"
-      # Maven 3.9 and not the Maven of the runner image, see the action
-      - uses: vanillabp/maven-release-parent/.github/actions/use-maven@main
+      # The Maven repository of the newest run on main, read only. A release never writes it.
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ hashFiles('**/pom.xml') }}-${{ github.run_id }}
+          restore-keys: |
+            maven-${{ hashFiles('**/pom.xml') }}-
+            maven-
+      # the cache above can hold old snapshots of our own, so they go and Maven fetches the newest
+      - uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
+      # every file of the local repository newer than this mark was fetched by this job
+      - uses: vanillabp/maven-release-parent/.github/actions/count-fetched-artifacts@main
+        with:
+          step: mark
       # The commit this release was started on, which is the one the first step asked about
       - name: Create release branch
         env:
@@ -241,3 +249,9 @@ jobs:
         env:
           GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
           VERSION: "${{ github.event.inputs.release_version }}"
+      # also after a failed build: a 429 of Maven Central is the case to measure
+      - name: Count what Maven fetched past the cache
+        if: always()
+        uses: vanillabp/maven-release-parent/.github/actions/count-fetched-artifacts@main
+        with:
+          step: report
