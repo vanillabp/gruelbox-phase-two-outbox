@@ -11,6 +11,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 import org.h2.jdbcx.JdbcDataSource;
@@ -300,7 +301,9 @@ public class TheScalerQueryOfTheGruelboxStoreTest {
   @DisplayName("The count takes what was due a second ago, and nothing in an hour, nothing blocked, nothing dispatched")
   public void theCountIsRightAtTheEdges() throws Exception {
 
-    final var now = Instant.now();
+    // whole milliseconds, because the test compares them. The database rounds to microseconds, and
+    // a moment just below a millisecond would come back as the next one
+    final var now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
     anEntry(now.minusSeconds(1), 0, false, false);
     anEntry(now.plus(Duration.ofHours(1)), 0, false, false);
     // both of these are older than the one which counts, so the minimum shows whether the
