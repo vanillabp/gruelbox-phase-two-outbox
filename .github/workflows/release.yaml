@@ -106,7 +106,7 @@ jobs:
           git checkout -b "release/$VERSION" "$GITHUB_SHA"
       - name: Set Maven release version
         run: |
-          mvn --batch-mode --update-snapshots versions:set -DprocessAllModules=true -DnewVersion=${{ github.event.inputs.release_version }}
+          mvn --batch-mode versions:set -DprocessAllModules=true -DnewVersion=${{ github.event.inputs.release_version }}
           find . -name pom.xml.versionsBackup -delete
       # A version on Maven Central never changes. Below that line nobody can use this version
       # yet, so the steps at the end may move its tag and reuse its branch and pull request
@@ -220,9 +220,9 @@ jobs:
           echo "NEXT_SNAPSHOT=$major.$minor.${NEXT_PATCH}-SNAPSHOT" >> $GITHUB_ENV
       - name: Set next snapshot version
         run: |
-          mvn --batch-mode --update-snapshots versions:set -DprocessAllModules=true -DnewVersion=${{ env.NEXT_SNAPSHOT }}
+          mvn --batch-mode versions:set -DprocessAllModules=true -DnewVersion=${{ env.NEXT_SNAPSHOT }}
           find . -name pom.xml.versionsBackup -delete
-          mvn --batch-mode --update-snapshots -DskipTests -DskipITs package
+          mvn --batch-mode -DskipTests -DskipITs package
       - name: Commit next snapshot version
         run: |
           git add -A

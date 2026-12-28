@@ -97,7 +97,7 @@ jobs:
       # reported twice - once per compilation.
       - name: Build and test
         if: "${{ github.event_name == 'pull_request' || vars.VANILLABP_PUBLISH != 'true' }}"
-        run: mvn -s .github/maven/settings.xml ${VBP_SNAPSHOTS_PROFILE} --batch-mode --no-transfer-progress --update-snapshots install
+        run: mvn -s .github/maven/settings.xml ${VBP_SNAPSHOTS_PROFILE} --batch-mode --no-transfer-progress install
         env:
           CI: false
       # what a failing test printed is in these reports. Surefire prints its last line,
@@ -117,7 +117,7 @@ jobs:
       # repository and to the snapshot repository of Maven Central
       - name: Publish snapshot
         if: "${{ github.event_name == 'push' && vars.VANILLABP_PUBLISH == 'true' }}"
-        run: mvn -s .github/maven/settings.xml ${VBP_SNAPSHOTS_PROFILE} --batch-mode --no-transfer-progress --update-snapshots deploy -P publish-snapshots
+        run: mvn -s .github/maven/settings.xml ${VBP_SNAPSHOTS_PROFILE} --batch-mode --no-transfer-progress deploy -P publish-snapshots
         env:
           MAVEN_USERNAME: "${{ secrets.MAVEN_CENTRAL_PORTAL_TOKEN_USER }}"
           MAVEN_PASSWORD: "${{ secrets.MAVEN_CENTRAL_PORTAL_TOKEN_PW }}"
