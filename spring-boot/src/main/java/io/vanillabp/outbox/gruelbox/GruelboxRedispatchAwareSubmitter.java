@@ -168,9 +168,7 @@ public final class GruelboxRedispatchAwareSubmitter implements Submitter {
       final Consumer<TransactionOutboxEntry> localExecutor) {
 
     if (holdingBack) {
-      log.debug(
-          "Keeping {} for the first poll: VanillaBP has not started dispatching yet",
-          entry.description());
+      noteThatItIsKept(entry);
       return;
     }
 
@@ -193,6 +191,27 @@ public final class GruelboxRedispatchAwareSubmitter implements Submitter {
             WRITTEN_AT.remove();
           }
         });
+
+  }
+
+  /**
+   * Says that an entry waits for the first poll. The description gruelbox has for an entry is not
+   * used, because it holds every argument of the call.
+   *
+   * @param entry The entry which is not submitted
+   */
+  private static void noteThatItIsKept(
+      final TransactionOutboxEntry entry) {
+
+    if (!GruelboxPhaseTwoFailureListener.isPhaseTwoDispatch(entry)) {
+      log.debug(
+          "Keeping the outbox entry '{}' for the first poll: VanillaBP has not started dispatching yet",
+          entry.getId());
+      return;
+    }
+    GruelboxPhaseTwoFailureListener
+        .trailOf(entry)
+        .keptForTheFirstPoll();
 
   }
 

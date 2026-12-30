@@ -32,11 +32,13 @@ The platform explains it on the wiki page
    Which promises of an outbox store this one keeps, and its tests.
 9. [What this store does not do](#what-this-store-does-not-do)<br>
    The four things a thin layer over gruelbox cannot do.
-10. [The tables](#the-tables)<br>
+10. [What the log says](#what-the-log-says)<br>
+    The steps this store writes into the trail of VanillaBP, and the lines of gruelbox itself.
+11. [The tables](#the-tables)<br>
     Which tables the store uses, and how to create them yourself.
-11. [Bringing your own gruelbox](#bringing-your-own-gruelbox)<br>
+12. [Bringing your own gruelbox](#bringing-your-own-gruelbox)<br>
     How to replace a bean, and the two parts which must stay.
-12. [Contributing](#contributing)<br>
+13. [Contributing](#contributing)<br>
     Where the rules and the decisions are written down.
 
 ## Documentation and supported platform
@@ -353,6 +355,44 @@ serialized invocation here. To find out which adapters a backlog waits for, a st
 deserialize the whole table. So the first dispatch names them instead, because it reads the entry
 anyway. It names each adapter id once, however long the backlog is.
 
+## What the log says
+
+After the start, this store writes nothing at INFO. What somebody has to act on is a WARN or an ERROR:
+a BPMS which is busy, and an entry which is blocked.
+
+At DEBUG, the store writes into the trail of VanillaBP. The trail has one line for each step an
+operation takes between your code and the BPMS. To see it, set the logger `io.vanillabp.trail` to
+DEBUG. The core of VanillaBP writes that an entry was dispatched and how the attempt ended. This store
+writes what becomes of the entry, with the same steps as every other store:
+
+|           Step            |                                           When                                            |
+|---------------------------|-------------------------------------------------------------------------------------------|
+| `PLANNED_IN_OUTBOX`       | The operation is in the outbox, whoever planned it: VanillaBP or an extension.            |
+| `REPLACED_IN_OUTBOX`      | A younger call of an extension replaced an older one which was still waiting.             |
+| `DISCARDED_BY_OUTBOX`     | The operation is not in the outbox, because the same one still waits.                     |
+| `KEPT_FOR_THE_FIRST_POLL` | The entry was committed before VanillaBP started to dispatch.                             |
+| `PLANNED_AGAIN_IN_OUTBOX` | An attempt failed, or the BPMS was not ready. The line names when the entry is due again. |
+| `BLOCKED_IN_OUTBOX`       | An attempt failed, and the entry is not dispatched any more.                              |
+
+All of them but `DISCARDED_BY_OUTBOX` name the id of the entry, which is the column `id` of
+`TXNO_OUTBOX`. One thing differs from the stores VanillaBP writes itself. gruelbox cannot replace an
+entry, so this store deletes the old one and writes a new one. `REPLACED_IN_OUTBOX` names the entry
+which is gone. A `PLANNED_IN_OUTBOX` follows it and names the new one.
+
+gruelbox has log lines of its own, and VanillaBP has no say over them. It writes two lines at INFO for
+each entry it dispatches, `Processing ...` and `Processed ...`. They hold every argument of the call,
+for example the correlation id of a message. If you want a log without them, set the logger of
+gruelbox to WARN:
+
+```yaml
+logging:
+  level:
+    com.gruelbox.transactionoutbox: WARN
+```
+
+Its WARN for a failed attempt (`Temporarily failed to process ...`) stays. It is the only WARN for an
+ordinary failure, because this store writes none of its own. It holds the arguments of the call as well.
+
 ## The tables
 
 `TXNO_OUTBOX` is gruelbox' own table with gruelbox' own columns. Nothing here renames it or adds a
@@ -382,7 +422,8 @@ BPMS.
 The beans of this store find each other by name, so an application may replace any single one of them.
 The names are constants of `GruelboxPhaseTwoOutboxAutoConfiguration`. The one worth knowing is
 `vanillaBpTransactionOutbox`. A bean with that name is the `TransactionOutbox` this store uses. That is
-how an application gets another table name, another dialect or a listener of its own.
+how an application gets another table name, another dialect or a listener of its own. With such a
+bean, `PLANNED_IN_OUTBOX` cannot name the id of the entry and says `null` instead.
 
 Two parts must stay. The submitter has to be the one this configuration builds, because it holds an
 entry back until VanillaBP has deployed its models. The listener has to include
