@@ -32,11 +32,13 @@ The platform explains it on the wiki page
    Which promises of an outbox store this one keeps, and its tests.
 9. [What this store does not do](#what-this-store-does-not-do)<br>
    The four things a thin layer over gruelbox cannot do.
-10. [The tables](#the-tables)<br>
+10. [What the log says](#what-the-log-says)<br>
+    The steps this store adds to the trail of VanillaBP, and the lines of gruelbox itself.
+11. [The tables](#the-tables)<br>
     Which tables the store uses, and how to create them yourself.
-11. [Bringing your own gruelbox](#bringing-your-own-gruelbox)<br>
+12. [Bringing your own gruelbox](#bringing-your-own-gruelbox)<br>
     How to replace a bean, and the two parts which must stay.
-12. [Contributing](#contributing)<br>
+13. [Contributing](#contributing)<br>
     Where the rules and the decisions are written down.
 
 ## Documentation and supported platform
@@ -352,6 +354,36 @@ because the submitter still sees it.
 serialized invocation here. To find out which adapters a backlog waits for, a start would have to
 deserialize the whole table. So the first dispatch names them instead, because it reads the entry
 anyway. It names each adapter id once, however long the backlog is.
+
+## What the log says
+
+After the start, this store writes nothing at INFO. What somebody has to act on is a WARN or an ERROR:
+a BPMS which is busy, and an entry which is blocked.
+
+At DEBUG, the store writes into the trail of VanillaBP. The trail has one line for each step an
+operation takes between your code and the BPMS. To see it, set the logger `io.vanillabp.trail` to
+DEBUG. VanillaBP itself writes that an operation was planned, dispatched, or failed, for every store.
+This store adds what becomes of the entry:
+
+|           Step            |                               When                               |                             What the line names                             |
+|---------------------------|------------------------------------------------------------------|-----------------------------------------------------------------------------|
+| `KEPT_FOR_THE_FIRST_POLL` | the entry was committed before VanillaBP started to dispatch     | the entry                                                                   |
+| `PLANNED_AGAIN_IN_OUTBOX` | a dispatch failed, or the BPMS was not ready, and it comes again | the entry, the moment it is due, the kind of the failure, the attempts used |
+| `BLOCKED_IN_OUTBOX`       | a dispatch failed, and the entry is not dispatched any more      | the entry, the kind of the failure, the attempts used                       |
+
+gruelbox has log lines of its own, and VanillaBP has no say over them. It writes two lines at INFO for
+each entry it dispatches, `Processing ...` and `Processed ...`. They hold every argument of the call,
+for example the correlation id of a message. If you want a log without them, set the logger of
+gruelbox to WARN:
+
+```yaml
+logging:
+  level:
+    com.gruelbox.transactionoutbox: WARN
+```
+
+Its WARN for a failed attempt (`Temporarily failed to process ...`) stays. It is the only WARN for an
+ordinary failure, because this store writes none of its own. It holds the arguments of the call as well.
 
 ## The tables
 

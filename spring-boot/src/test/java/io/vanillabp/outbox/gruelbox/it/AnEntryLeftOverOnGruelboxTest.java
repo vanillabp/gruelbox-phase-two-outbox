@@ -45,10 +45,10 @@ public class AnEntryLeftOverOnGruelboxTest {
   private static final long PATIENCE = 30000L;
 
   /**
-   * What the core writes when it took the START for done because the adapter knows the
-   * workflow.
+   * The step the core writes into the trail when it took the START for done because the adapter
+   * knows the workflow.
    */
-  private static final String THE_START_WAS_SKIPPED = "Skipped re-dispatched phase two of starting the workflow";
+  private static final String THE_START_WAS_SKIPPED = "DISPATCH_SKIPPED: an earlier attempt started the workflow already";
 
   private static ConfigurableApplicationContext runApplication(
       final String database,
@@ -68,7 +68,8 @@ public class AnEntryLeftOverOnGruelboxTest {
             + DATASOURCE_URL_PATTERN.formatted(database),
         "--vanillabp.outbox.poll-interval="
             + pollInterval,
-        "--vanillabp.outbox.attempt-frequency=PT0.5S");
+        "--vanillabp.outbox.attempt-frequency=PT0.5S",
+        "--logging.level.io.vanillabp.trail=DEBUG");
 
   }
 

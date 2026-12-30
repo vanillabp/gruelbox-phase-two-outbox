@@ -8,6 +8,7 @@ import java.util.function.Consumer;
 import com.gruelbox.transactionoutbox.Submitter;
 import com.gruelbox.transactionoutbox.TransactionOutboxEntry;
 
+import io.vanillabp.integration.spi.observability.DebugTrail;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -168,9 +169,7 @@ public final class GruelboxRedispatchAwareSubmitter implements Submitter {
       final Consumer<TransactionOutboxEntry> localExecutor) {
 
     if (holdingBack) {
-      log.debug(
-          "Keeping {} for the first poll: VanillaBP has not started dispatching yet",
-          entry.description());
+      noteThatItIsKept(entry);
       return;
     }
 
@@ -193,6 +192,35 @@ public final class GruelboxRedispatchAwareSubmitter implements Submitter {
             WRITTEN_AT.remove();
           }
         });
+
+  }
+
+  /**
+   * Says that an entry waits for the first poll. The description gruelbox has for an entry is not
+   * used, because it holds every argument of the call.
+   *
+   * @param entry The entry which is not submitted
+   */
+  private static void noteThatItIsKept(
+      final TransactionOutboxEntry entry) {
+
+    if (!GruelboxPhaseTwoFailureListener.isPhaseTwoDispatch(entry)) {
+      log.debug(
+          "Keeping the outbox entry '{}' for the first poll: VanillaBP has not started dispatching yet",
+          entry.getId());
+      return;
+    }
+    if (!DebugTrail.isOn()) {
+      return;
+    }
+    // the transaction committed, so the context of the call which planned the entry is closed
+    try (var ignored = GruelboxPhaseTwoFailureListener.contextOf(entry)) {
+      DebugTrail
+          .step(
+              GruelboxStep.KEPT_FOR_THE_FIRST_POLL,
+              "outbox entry '{}' waits, because VanillaBP has not started dispatching yet",
+              entry.getId());
+    }
 
   }
 

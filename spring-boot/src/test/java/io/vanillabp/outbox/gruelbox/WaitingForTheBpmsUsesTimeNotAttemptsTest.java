@@ -366,12 +366,6 @@ public class WaitingForTheBpmsUsesTimeNotAttemptsTest {
         + row.dueAt());
     assertTrue(errors().isEmpty(), errors().toString());
     assertTrue(blocks.isEmpty(), blocks.toString());
-    assertTrue(
-        logWatcher.list
-            .stream()
-            .map(ILoggingEvent::getFormattedMessage)
-            .anyMatch(message -> message.contains("it waits until %s at most".formatted(deadline))),
-        "the INFO line names the deadline as the end of the wait");
 
   }
 

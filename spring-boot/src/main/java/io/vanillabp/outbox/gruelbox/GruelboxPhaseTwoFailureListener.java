@@ -17,8 +17,11 @@ import com.gruelbox.transactionoutbox.TransactionOutboxListener;
 import io.vanillabp.integration.adapter.migration.config.PhaseTwoOutboxProperties;
 import io.vanillabp.integration.adapter.migration.observability.VanillaBpMetrics;
 import io.vanillabp.integration.spi.PhaseTwoBpmsBusy;
+import io.vanillabp.integration.spi.PhaseTwoCall;
 import io.vanillabp.integration.spi.PhaseTwoPermanentFailure;
 import io.vanillabp.integration.spi.PhaseTwoRetryLater;
+import io.vanillabp.integration.spi.observability.DebugTrail;
+import io.vanillabp.integration.spi.observability.LogContext;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -82,6 +85,9 @@ import lombok.extern.slf4j.Slf4j;
  * <code>vanillabp.outbox.attempt-frequency</code>, spread a little, because the adapter names no
  * window for an overloaded BPMS. And no time limit applies, because such a BPMS answers every time.
  * Each refusal writes a WARN line, which is where the load becomes visible.
+ * <p>
+ * Whatever becomes of the entry is one step of the trail ({@link GruelboxStep}). The core cannot
+ * write it, because it only hears that the dispatch failed.
  * <p>
  * An entry which is not a phase-two dispatch is left alone. The outbox bean belongs to VanillaBP,
  * but an application may schedule work of its own on it. Blocking the entry of somebody else is
@@ -187,6 +193,26 @@ public class GruelboxPhaseTwoFailureListener implements TransactionOutboxListene
       return;
     }
 
+    // the core closed its context when the dispatch ended, so the lines below need one of
+    // their own to name their workflow
+    try (var ignored = contextOf(entry)) {
+      decideWhatBecomesOf(entry, cause);
+      noteWhatBecameOf(entry, cause);
+    }
+
+  }
+
+  /**
+   * Blocks the entry, or writes when it is due again, or leaves it the way gruelbox wrote it.
+   * Afterwards the entry says the same as its row.
+   *
+   * @param entry The entry whose attempt failed
+   * @param cause What the dispatch threw
+   */
+  private void decideWhatBecomesOf(
+      final TransactionOutboxEntry entry,
+      final Throwable cause) {
+
     final var permanent = PhaseTwoPermanentFailure.isPermanent(cause);
 
     // looked at before the attempt budget as well. An overloaded BPMS is no failure of the
@@ -224,6 +250,54 @@ public class GruelboxPhaseTwoFailureListener implements TransactionOutboxListene
             .formatted(PhaseTwoOutboxProperties.BLOCK_AFTER_ATTEMPTS_PROPERTY))) {
       reportPermanentFailure(entry, cause);
     }
+
+  }
+
+  /**
+   * Writes into the trail what becomes of the entry after a failed attempt. It is read from the
+   * entry, so there is one place for every kind of failure, the plain one included: gruelbox plans
+   * that one again, and this listener writes nothing onto the row.
+   * <p>
+   * The line names the class of the failure and never its message. A BPMS may repeat a value of
+   * the application in its answer.
+   *
+   * @param entry The entry whose attempt failed, as its row is now
+   * @param cause What the dispatch threw
+   */
+  private void noteWhatBecameOf(
+      final TransactionOutboxEntry entry,
+      final Throwable cause) {
+
+    if (!DebugTrail.isOn()) {
+      return;
+    }
+    if (entry.isBlocked()) {
+      DebugTrail
+          .step(
+              GruelboxStep.BLOCKED_IN_OUTBOX,
+              "outbox entry '{}' is not dispatched any more after {} ({} of {} attempts used)",
+              entry.getId(),
+              cause.getClass().getName(),
+              entry.getAttempts(),
+              properties.getBlockAfterAttempts());
+      return;
+    }
+    final var writtenAt = writtenAtOf(entry);
+    final var waitsForItsBpms = (writtenAt != null) && !PhaseTwoBpmsBusy.isBusy(cause) && (PhaseTwoRetryLater
+        .retryAfter(cause) != null);
+    DebugTrail
+        .step(
+            GruelboxStep.PLANNED_AGAIN_IN_OUTBOX,
+            "outbox entry '{}' is due again at {} after {} ({} of {} attempts used){}",
+            entry.getId(),
+            entry.getNextAttemptTime(),
+            cause.getClass().getName(),
+            entry.getAttempts(),
+            properties.getBlockAfterAttempts(),
+            waitsForItsBpms
+                ? ", and it waits until %s at most"
+                    .formatted(properties.waitEndsAt(writtenAt, PhaseTwoRetryLater.deadline(cause)))
+                : "");
 
   }
 
@@ -294,18 +368,6 @@ public class GruelboxPhaseTwoFailureListener implements TransactionOutboxListene
           e);
       return;
     }
-    final var call = argumentsOf(entry);
-    log.info(
-        "Phase two ({}) of BPMN process '{}' of workflow module '{}' for aggregate '{}' cannot run "
-            + "yet - the outbox entry '{}' is dispatched again in {}, and it waits until {} at most: {}",
-        call[0],
-        call[2],
-        call[1],
-        call[3],
-        entry.getId(),
-        retryAfter,
-        properties.waitEndsAt(writtenAt, deadline),
-        cause.getMessage());
 
   }
 
@@ -440,19 +502,6 @@ public class GruelboxPhaseTwoFailureListener implements TransactionOutboxListene
           e);
       return;
     }
-    final var call = argumentsOf(entry);
-    log.info(
-        "Phase two ({}) of BPMN process '{}' of workflow module '{}' for aggregate '{}' cannot run "
-            + "yet - the outbox entry '{}' is dispatched again in {} ({} of {} attempts used): {}",
-        call[0],
-        call[2],
-        call[1],
-        call[3],
-        entry.getId(),
-        retryAfter,
-        entry.getAttempts(),
-        properties.getBlockAfterAttempts(),
-        cause.getMessage());
 
   }
 
@@ -627,6 +676,44 @@ public class GruelboxPhaseTwoFailureListener implements TransactionOutboxListene
   }
 
   /**
+   * Opens the logging context of the operation an entry carries, with the same values the core sets
+   * around its dispatch.
+   *
+   * @param entry An entry which carries a phase-two dispatch, see
+   *          {@link #isPhaseTwoDispatch(TransactionOutboxEntry)}
+   * @return The context, to be closed when nothing more is said about the entry
+   */
+  static LogContext contextOf(
+      final TransactionOutboxEntry entry) {
+
+    final var call = argumentsOf(entry);
+    return LogContext
+        .open((String) call[0], (String) call[1], (String) call[2], (String) call[3])
+        .with(LogContext.ADAPTER, (String) call[4])
+        .with(LogContext.TASK_ID, taskIdOf((String) call[5]));
+
+  }
+
+  /**
+   * @param serializedArgs The arguments of the operation, as the entry holds them
+   * @return The id of the task the operation is about. <code>null</code> if it is about none, or if
+   *         the arguments cannot be read. That may be the very reason why the dispatch failed, and
+   *         the entry still has to be handled
+   */
+  private static String taskIdOf(
+      final String serializedArgs) {
+
+    try {
+      return PhaseTwoCall
+          .deserializeArgs(serializedArgs)
+          .get(PhaseTwoCall.ARG_TASK_ID);
+    } catch (final RuntimeException e) {
+      return null;
+    }
+
+  }
+
+  /**
    * @param entry The entry a dispatch failed for
    * @return The arguments the dispatch was scheduled with, in the order
    *         {@link GruelboxPhaseTwoDispatch#dispatch} declares them
@@ -641,10 +728,10 @@ public class GruelboxPhaseTwoFailureListener implements TransactionOutboxListene
   }
 
   /**
-   * @param entry The entry a dispatch failed for
+   * @param entry An entry of the outbox
    * @return Whether the entry carries a phase-two dispatch of VanillaBP
    */
-  private static boolean isPhaseTwoDispatch(
+  static boolean isPhaseTwoDispatch(
       final TransactionOutboxEntry entry) {
 
     final var invocation = entry.getInvocation();
