@@ -18,6 +18,7 @@ import com.gruelbox.transactionoutbox.TransactionOutbox;
 import io.vanillabp.integration.spi.PhaseTwoCall;
 import io.vanillabp.integration.spi.PhaseTwoOutbox;
 import io.vanillabp.integration.spi.PhaseTwoPayloadStore;
+import io.vanillabp.integration.spi.observability.OutboxTrail;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -401,17 +402,16 @@ public class GruelboxPhaseTwoOutbox implements PhaseTwoOutbox {
     // dispatch has taken still holds it. Then this call takes no part in the
     // deduplication of that key, like a call without a key
     var uniqueRequestId = idempotencyKey;
-    String replacedPayloadReference = null;
+    WaitingEntry replaced = null;
     if (idempotencyKey != null) {
       final var waiting = entryStillWaiting(call, idempotencyKey);
       if (waiting != null) {
         if (!call.replacesWhatIsStillWaiting()) {
-          logDiscardedSchedule(call);
+          OutboxTrail.of(call, null).discarded();
           return false;
         }
         if (deleteEntryNoDispatchHasTaken(call, waiting)) {
-          replacedPayloadReference = waiting.payloadReference();
-          logReplacedEntry(call);
+          replaced = waiting;
         } else {
           logSecondEntryBesideAClaimedOne(call);
           uniqueRequestId = null;
@@ -419,17 +419,19 @@ public class GruelboxPhaseTwoOutbox implements PhaseTwoOutbox {
       }
     }
     try {
-      transactionOutbox
-          .with()
-          .uniqueRequestId(uniqueRequestId)
-          .schedule(GruelboxPhaseTwoDispatch.class)
-          .dispatch(
-              call.operation(),
-              call.workflowModuleId(),
-              call.bpmnProcessId(),
-              call.workflowAggregateId(),
-              call.adapterId(),
-              PhaseTwoCall.serializeArgs(call.args()));
+      final var requestId = uniqueRequestId;
+      final var entryId = EntryIdRememberingPersistor
+          .idOfTheEntryWrittenBy(() -> transactionOutbox
+              .with()
+              .uniqueRequestId(requestId)
+              .schedule(GruelboxPhaseTwoDispatch.class)
+              .dispatch(
+                  call.operation(),
+                  call.workflowModuleId(),
+                  call.bpmnProcessId(),
+                  call.workflowAggregateId(),
+                  call.adapterId(),
+                  PhaseTwoCall.serializeArgs(call.args())));
       // the entry is in, so the bytes it names may follow, on the connection bound to
       // this transaction. Only now, because a schedule discarded as a duplicate must
       // leave nothing behind
@@ -438,14 +440,20 @@ public class GruelboxPhaseTwoOutbox implements PhaseTwoOutbox {
       }
       // the bytes of the replaced entry have no reader left: the entry is gone, and no
       // dispatch had ever taken it
-      if (replacedPayloadReference != null) {
-        payloadStore.remove(replacedPayloadReference);
+      if ((replaced != null) && (replaced.payloadReference() != null)) {
+        payloadStore.remove(replaced.payloadReference());
       }
+      // gruelbox cannot replace, so the younger call got an entry with an id of its own. The
+      // first line names the entry which is gone, the second one the entry to look for from now on
+      if (replaced != null) {
+        OutboxTrail.of(call, replaced.id()).replaced();
+      }
+      OutboxTrail.of(call, entryId).planned();
       return true;
     } catch (AlreadyScheduledException e) {
       // two nodes scheduled the same operation at the same moment, so neither of them
       // saw the entry of the other when it read the table
-      logDiscardedSchedule(call);
+      OutboxTrail.of(call, null).discarded();
       return false;
     }
 
@@ -695,24 +703,6 @@ public class GruelboxPhaseTwoOutbox implements PhaseTwoOutbox {
   }
 
   /**
-   * A younger call took the place of the entry which was waiting. It is logged at DEBUG, for the
-   * same reason as a discard: the caller asked for it, and under a backlog it happens as often as
-   * reports are planned.
-   */
-  private static void logReplacedEntry(
-      final PhaseTwoCall call) {
-
-    log.debug(
-        "Phase two ({}) of BPMN process '{}' of workflow module '{}' for aggregate '{}' replaced the "
-            + "entry which was waiting for its dispatch",
-        call.operation(),
-        call.bpmnProcessId(),
-        call.workflowModuleId(),
-        call.workflowAggregateId());
-
-  }
-
-  /**
    * A younger call could not take the place of the entry it meant to replace, because a dispatch
    * had claimed it. It becomes an entry of its own, so the handler is called twice. That is worth a
    * line, because an application which counts its reports finds the second one here.
@@ -724,24 +714,6 @@ public class GruelboxPhaseTwoOutbox implements PhaseTwoOutbox {
         "Phase two ({}) of BPMN process '{}' of workflow module '{}' for aggregate '{}' asked to "
             + "replace an entry a dispatch had already taken - that one runs to its end and this "
             + "call becomes an entry of its own",
-        call.operation(),
-        call.bpmnProcessId(),
-        call.workflowModuleId(),
-        call.workflowAggregateId());
-
-  }
-
-  /**
-   * The technical half of a discarded schedule. There are two causes: a dispatch which was
-   * delivered again, or an operation which lost against one which still waits. The store cannot
-   * tell which one it was. So the core reports it to the caller, and this line stays at DEBUG.
-   */
-  private static void logDiscardedSchedule(
-      final PhaseTwoCall call) {
-
-    log.debug(
-        "Phase two ({}) of BPMN process '{}' of workflow module '{}' for aggregate '{}' is still "
-            + "waiting for its dispatch - the schedule of an identical operation was discarded",
         call.operation(),
         call.bpmnProcessId(),
         call.workflowModuleId(),

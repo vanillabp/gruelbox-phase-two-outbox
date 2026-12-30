@@ -21,7 +21,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 
-import com.gruelbox.transactionoutbox.DefaultPersistor;
 import com.gruelbox.transactionoutbox.Dialect;
 import com.gruelbox.transactionoutbox.Persistor;
 import com.gruelbox.transactionoutbox.Submitter;
@@ -225,7 +224,7 @@ public class GruelboxPhaseTwoOutboxAutoConfiguration {
     }
     // the persistor and the transaction manager are local variables, because the listener
     // needs both to write the blocked flag of an entry gruelbox would keep retrying
-    final var persistor = DefaultPersistor
+    final var persistor = EntryIdRememberingPersistor
         .builder()
         .dialect(detectDialect(dataSource))
         .migrate(migrate)

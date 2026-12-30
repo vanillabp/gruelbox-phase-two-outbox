@@ -45,10 +45,10 @@ import io.vanillabp.integration.spi.observability.LogContext;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
 /**
- * Holds which steps this store adds to the trail of an action. The core says that an operation was
- * planned, dispatched, and that a dispatch failed. Only the store knows what becomes of the entry
- * after that: it is due again, or it is blocked. And only this store keeps an entry back until
- * VanillaBP dispatches.
+ * Holds what the failure listener and the submitter write into the trail of an action. The core says
+ * that an entry was dispatched, and that the dispatch failed. Only the store knows what becomes of
+ * the entry after that: it is due again, or it is blocked. And only the store knows that an entry
+ * waits because VanillaBP does not dispatch yet.
  * <p>
  * Each step says which workflow it is about, and none says more than ids and names. Nothing is
  * logged at INFO.

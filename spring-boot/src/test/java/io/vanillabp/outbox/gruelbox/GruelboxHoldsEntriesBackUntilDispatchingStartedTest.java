@@ -1,6 +1,7 @@
 package io.vanillabp.outbox.gruelbox;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
@@ -24,12 +26,17 @@ import com.gruelbox.transactionoutbox.Submitter;
 import com.gruelbox.transactionoutbox.TransactionOutbox;
 import com.gruelbox.transactionoutbox.TransactionOutboxListener;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import io.vanillabp.integration.adapter.migration.observability.VanillaBpMetrics;
 import io.vanillabp.integration.adapter.migration.outbox.JdbcHousekeepingLease;
 import io.vanillabp.integration.adapter.migration.outbox.JdbcPhaseTwoPayloadStore;
 import io.vanillabp.integration.config.VanillaBpConfigurationProperties;
 import io.vanillabp.integration.spi.PhaseOperation;
 import io.vanillabp.integration.spi.PhaseTwoCall;
+import io.vanillabp.integration.spi.observability.DebugTrail;
 import io.vanillabp.integration.test.utils.SuppressOutputExtension;
 
 /**
@@ -251,6 +258,59 @@ public class GruelboxHoldsEntriesBackUntilDispatchingStartedTest {
     start("4715");
 
     assertEquals("4715", dispatchedWithin(Duration.ofSeconds(10)), "an outbox without a dispatcher lost its dispatch");
+
+  }
+
+  /**
+   * The trail of an entry which waits: it was planned, it is kept, and after the start of the
+   * dispatcher nothing more is said here. The steps of the dispatch belong to the core, which this
+   * test runs without.
+   */
+  @Test
+  @DisplayName("The trail names the entry when it is planned and says that it is kept")
+  public void theTrailSaysThatTheEntryIsKept() throws Exception {
+
+    final var trail = new ListAppender<ILoggingEvent>();
+    final var logger = (Logger) LoggerFactory.getLogger(DebugTrail.LOGGER_NAME);
+    final var levelBefore = logger.getLevel();
+    logger.setLevel(Level.DEBUG);
+    trail.start();
+    logger.addAppender(trail);
+    try {
+      aDispatcher();
+      start("kept");
+
+      final var lines = trail.list
+          .stream()
+          .map(ILoggingEvent::getFormattedMessage)
+          .toList();
+      assertEquals(2, lines.size(), lines.toString());
+      final var entryId = idOfTheOnlyEntry();
+      assertTrue(
+          lines.get(0).startsWith("PLANNED_IN_OUTBOX: ") && lines
+              .get(0)
+              .contains("outbox entry '%s'".formatted(entryId)),
+          lines.get(0));
+      assertTrue(
+          lines.get(1).startsWith("KEPT_FOR_THE_FIRST_POLL: outbox entry '%s' ".formatted(entryId)),
+          lines.get(1));
+    } finally {
+      logger.detachAppender(trail);
+      logger.setLevel(levelBefore);
+    }
+
+  }
+
+  private String idOfTheOnlyEntry() throws Exception {
+
+    try (var connection = dataSource.getConnection(); var statement = connection
+        .createStatement(); var resultSet = statement
+            .executeQuery("SELECT id FROM %s".formatted(TABLE))) {
+      assertTrue(resultSet.next(), "nothing was planned");
+      final var id = resultSet.getString(1);
+      assertFalse(resultSet.next(), "more than one entry was planned");
+      return id;
+    }
 
   }
 

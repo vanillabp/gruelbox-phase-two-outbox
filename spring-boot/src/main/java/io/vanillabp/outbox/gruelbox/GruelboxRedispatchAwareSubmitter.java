@@ -8,7 +8,6 @@ import java.util.function.Consumer;
 import com.gruelbox.transactionoutbox.Submitter;
 import com.gruelbox.transactionoutbox.TransactionOutboxEntry;
 
-import io.vanillabp.integration.spi.observability.DebugTrail;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -210,17 +209,9 @@ public final class GruelboxRedispatchAwareSubmitter implements Submitter {
           entry.getId());
       return;
     }
-    if (!DebugTrail.isOn()) {
-      return;
-    }
-    // the transaction committed, so the context of the call which planned the entry is closed
-    try (var ignored = GruelboxPhaseTwoFailureListener.contextOf(entry)) {
-      DebugTrail
-          .step(
-              GruelboxStep.KEPT_FOR_THE_FIRST_POLL,
-              "outbox entry '{}' waits, because VanillaBP has not started dispatching yet",
-              entry.getId());
-    }
+    GruelboxPhaseTwoFailureListener
+        .trailOf(entry)
+        .keptForTheFirstPoll();
 
   }
 
